@@ -5,6 +5,14 @@ Drag any window onto it, pick a tile, and the window glides into place.
 
 ![Pointing at the left half in the layout menu previews it at full size](docs/drop.png)
 
+## Download
+
+Get `JinnTiles.exe` from the [latest release](https://github.com/th3n00bc0d3r/JinnTiles/releases/latest)
+and run it. There is nothing to install. It needs 64-bit Windows 10 or 11.
+
+The exe is not code signed, so Windows SmartScreen may warn you the first time. If you trust it, choose
+**More info**, then **Run anyway**, or build it yourself as described below.
+
 ## How it works
 
 1. **Drag a window to the icon.** It warms up as you get close, and a menu of layouts opens.
@@ -30,10 +38,11 @@ Needs Windows 10 or 11 and the [.NET 10 SDK](https://dotnet.microsoft.com/downlo
 ```
 dotnet run --project src/JinnTiles
 dotnet test
-dotnet publish src/JinnTiles -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
+dotnet publish src/JinnTiles -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish
 ```
 
-Use `--self-contained true` for a larger exe that runs without the .NET runtime installed.
+The last command makes the release exe, which includes .NET. Use `--self-contained false` and drop the
+two options after `PublishSingleFile` for a small exe that needs the .NET 10 Desktop Runtime.
 
 ## Your own layouts
 
