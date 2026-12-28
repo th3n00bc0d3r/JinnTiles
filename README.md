@@ -1,0 +1,69 @@
+# Jinn Tiles
+
+A small, open source window tiler for Windows. A floating icon sits at the edge of your screen.
+Drag any window onto it, pick a tile, and the window glides into place.
+
+![Pointing at the left half in the layout menu previews it at full size](docs/drop.png)
+
+## How it works
+
+1. **Drag a window to the icon.** It warms up as you get close, and a menu of layouts opens.
+2. **Point at a tile.** A full-size preview shows exactly where the window will land.
+3. **Let go.** The window moves there, and the next empty tile offers your other open windows as
+   live previews. Click one to fill the tile, or press Esc to leave it empty.
+
+![The window fills the left half and the right half offers other open windows](docs/suggest.png)
+
+*Both pictures are the app's own interface rendered over demo windows. The suggested windows here are
+minimized, so they show their icons instead of live previews.*
+
+You can also drop a window on the icon itself, or just click the icon to tile the window you are
+using. The menu then stays open until you choose a tile.
+
+Drag the icon to move it anywhere, on any monitor. Windows are tiled on the monitor the icon is on.
+Right-click the icon (or its tray icon) for gaps, suggestions, starting with Windows, and quitting.
+
+## Build
+
+Needs Windows 10 or 11 and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```
+dotnet run --project src/JinnTiles
+dotnet test
+dotnet publish src/JinnTiles -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
+```
+
+Use `--self-contained true` for a larger exe that runs without the .NET runtime installed.
+
+## Your own layouts
+
+Choose **Edit layouts** from the menu. Tiles are fractions of the screen, measured from the top left.
+Saved changes appear the next time the layout menu opens. Up to 8 layouts are shown.
+
+```json
+{ "Name": "Sidebar", "Zones": [
+  { "X": 0,    "Y": 0, "W": 0.25, "H": 1 },
+  { "X": 0.25, "Y": 0, "W": 0.75, "H": 1 }
+] }
+```
+
+## Limits
+
+- Windows running as administrator can only be tiled if Jinn Tiles runs as administrator too.
+- Fixed-size windows are ignored, and some apps will not shrink below their own minimum size.
+- Apps that draw and drag their own window without telling Windows do not wake the icon. Click the
+  icon to tile those.
+- The icon hides while an app is fullscreen.
+
+## Code
+
+| Path | What it does |
+| --- | --- |
+| `Controller.cs` | Connects everything: drag, point, drop, suggest |
+| `Core/` | Layout maths, settings, finding and moving windows |
+| `UI/` | Icon, layout menu, preview, suggestions, tray menu |
+| `Native/` | Win32 and DWM calls, monitors |
+
+## License
+
+[MIT](LICENSE)
