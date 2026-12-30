@@ -66,6 +66,16 @@ public class LayoutTests
     }
 
     [Fact]
+    public void Icons_keep_their_own_place_and_other_monitors_use_the_default()
+    {
+        var s = Settings.Parse("""{ "IconX": 0.9, "IconY": 0.8, "Icons": { "A": { "X": 0.1, "Y": 7 }, "B": null } }""");
+        Assert.Equal(new IconSpot(.1, 1), s.IconOn("A"));
+        Assert.Equal(new IconSpot(.9, .8), s.IconOn("B"));
+        s.ResetIcons();
+        Assert.Equal(new IconSpot(1, .5), s.IconOn("A"));
+    }
+
+    [Fact]
     public void Presets_return_when_no_layout_is_usable() =>
         Assert.Equal(Layout.Presets().Count, Settings.Parse("""{ "Layouts": [] }""").Layouts.Count);
 }

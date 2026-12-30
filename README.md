@@ -1,6 +1,6 @@
 # Jinn Tiles
 
-A small, open source window tiler for Windows. A floating icon sits at the edge of your screen.
+A small, open source window tiler for Windows. A floating icon sits at the edge of each screen.
 Drag any window onto it, pick a tile, and the window glides into place.
 
 ![Pointing at the left half in the layout menu previews it at full size](docs/drop.png)
@@ -28,8 +28,9 @@ minimized, so they show their icons instead of live previews.*
 You can also drop a window on the icon itself, or just click the icon to tile the window you are
 using. The menu then stays open until you choose a tile.
 
-Drag the icon to move it anywhere, on any monitor. Windows are tiled on the monitor the icon is on.
-Right-click the icon (or its tray icon) for gaps, suggestions, starting with Windows, and quitting.
+Every monitor has its own icon, and windows are tiled on the monitor whose icon you use. Icons come and
+go as monitors are connected and removed. Drag an icon to move it anywhere on its monitor.
+Right-click an icon (or the tray icon) for gaps, suggestions, starting with Windows, and quitting.
 
 ## Build
 
@@ -62,7 +63,7 @@ Saved changes appear the next time the layout menu opens. Up to 8 layouts are sh
 - Fixed-size windows are ignored, and some apps will not shrink below their own minimum size.
 - Apps that draw and drag their own window without telling Windows do not wake the icon. Click the
   icon to tile those.
-- The icon hides while an app is fullscreen.
+- A monitor's icon hides while the app you are using is fullscreen there.
 
 ## Code
 

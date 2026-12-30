@@ -11,7 +11,7 @@ using Microsoft.Win32;
 namespace JinnTiles;
 
 /// <summary>
-/// Connects the pieces: a window is dragged to the icon, the palette opens, pointing at a tile
+/// Connects the pieces: a window is dragged to a monitor's icon, the palette opens, pointing at a tile
 /// previews it, dropping places the window, and the assistant offers windows for the other tiles.
 /// </summary>
 internal sealed class Controller : IDisposable
@@ -20,7 +20,7 @@ internal sealed class Controller : IDisposable
     static readonly TimeSpan LeaveDelay = TimeSpan.FromMilliseconds(280);
 
     readonly Settings _settings;
-    readonly OrbWindow _orb;
+    readonly List<OrbWindow> _orbs = []; // one per monitor
     readonly PaletteWindow _palette = new();
     readonly PreviewWindow _preview = new();
     readonly WindowEvents _events = new();
@@ -28,6 +28,7 @@ internal sealed class Controller : IDisposable
     readonly DispatcherTimer _fullscreenCheck;
     readonly Dictionary<nint, TileSession> _sessions = []; // by monitor
 
+    OrbWindow _active = null!; // icon the open windows belong to; set by SyncOrbs
     AssistWindow? _assist;
     nint _dragged;          // window in a drag right now, or 0
     PxRect _dragOrigin;
@@ -39,28 +40,61 @@ internal sealed class Controller : IDisposable
     public Controller(Settings settings)
     {
         _settings = settings;
-        _orb = new OrbWindow(settings);
         _menu = new Menu(settings);
-        _orb.Clicked += OnOrbClicked;
-        _orb.MoveStarted += CloseAll;
-        _orb.MenuRequested += () => { CloseAll(); Win32.SetForegroundWindow(_orb.Handle); _menu.ShowAtCursor(); };
         _menu.Quit += () => Application.Current.Shutdown();
         _menu.ResetIcon += () =>
         {
-            (settings.IconMonitor, settings.IconX, settings.IconY) = (null, 1, .5);
+            settings.ResetIcons();
             settings.Save();
-            _orb.Restore();
+            SyncOrbs();
         };
         _events.DragStarted += OnDragStarted;
         _events.DragEnded += OnDragEnded;
         _events.ForegroundChanged += HideForFullscreen;
-        HwndSource.FromHwnd(_orb.Handle).AddHook(OnMessage);
+        HwndSource.FromHwnd(_palette.Handle).AddHook(OnMessage);
         SystemEvents.DisplaySettingsChanged += OnDisplaysChanged;
 
         // Apps can go fullscreen without a focus change, so look now and then as well.
         _fullscreenCheck = new(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => HideForFullscreen(), Application.Current.Dispatcher);
-        _orb.Show();
-        HideForFullscreen();
+        SyncOrbs();
+    }
+
+    // ---- Icons ------------------------------------------------------------------------------
+
+    /// <summary>Gives every connected monitor one icon, in its saved place.</summary>
+    void SyncOrbs()
+    {
+        var displays = Display.All();
+        if (displays.Count == 0) displays.Add(Display.At(default));
+
+        foreach (var orb in _orbs.Where(o => displays.All(d => d.Name != o.Display.Name)).ToList())
+        {
+            _orbs.Remove(orb);
+            orb.Close();
+        }
+        foreach (var d in displays)
+        {
+            if (_orbs.Find(o => o.Display.Name == d.Name) is { } orb) orb.Restore(d);
+            else _orbs.Add(CreateOrb(d));
+        }
+        if (!_orbs.Contains(_active)) _active = _orbs[0];
+        HideForFullscreen(); // Also shows the new icons.
+    }
+
+    OrbWindow CreateOrb(Display display)
+    {
+        var orb = new OrbWindow(_settings, display);
+        orb.Clicked += () => OnOrbClicked(orb);
+        orb.MoveStarted += CloseAll;
+        orb.MenuRequested += () => { CloseAll(); Win32.SetForegroundWindow(orb.Handle); _menu.ShowAtCursor(); };
+        return orb;
+    }
+
+    OrbWindow? OrbAt(PxPoint p) => _orbs.Find(o => o.IsVisible && o.Hit(p));
+
+    void Approach(PxPoint? cursor)
+    {
+        foreach (var orb in _orbs) orb.Approach(cursor);
     }
 
     // ---- Dragging a window ------------------------------------------------------------------
@@ -68,7 +102,7 @@ internal sealed class Controller : IDisposable
     void OnDragStarted(nint hwnd)
     {
         CloseAll();
-        if (_busy || !_orb.IsVisible || !WindowCatalog.IsTileable(hwnd)) return;
+        if (_busy || !_orbs.Exists(o => o.IsVisible) || !WindowCatalog.IsTileable(hwnd)) return;
         _dragged = hwnd;
         Win32.GetWindowRect(hwnd, out _dragOrigin);
         Tick(true);
@@ -78,13 +112,13 @@ internal sealed class Controller : IDisposable
     {
         if (_dragged == 0) return;
         _dragged = 0;
-        _orb.Approach(null);
+        Approach(null);
         var cursor = Win32.Cursor();
         bool cancelled = Win32.IsDown(Win32.VK_ESCAPE);
         if (!_palette.IsOpen || cancelled) { CloseAll(); return; }
 
         if (_palette.Point(cursor) is { } target) _ = PlaceAsync(target, hwnd);
-        else if (_orb.Hit(cursor) || _palette.IsNear(cursor)) WaitForClick(); // Dropped on the icon: keep the menu open.
+        else if (_active.Hit(cursor) || _palette.IsNear(cursor)) WaitForClick(); // Dropped on the icon: keep the menu open.
         else CloseAll();
     }
 
@@ -111,18 +145,18 @@ internal sealed class Controller : IDisposable
         var cursor = Win32.Cursor();
         if (_dragged != 0)
         {
-            if (!Win32.IsWindow(_dragged) || IsResize(_dragged)) { _dragged = 0; _orb.Approach(null); CloseAll(); return; }
-            _orb.Approach(cursor);
-            if (!_palette.IsOpen && _orb.Hit(cursor)) OpenPalette(_dragged, dragging: true);
+            if (!Win32.IsWindow(_dragged) || IsResize(_dragged)) { _dragged = 0; Approach(null); CloseAll(); return; }
+            Approach(cursor);
+            if (OrbAt(cursor) is { } orb && (!_palette.IsOpen || orb != _active)) OpenPalette(orb, _dragged, dragging: true);
         }
         else if (ClickedOutside(cursor)) { CloseAll(); return; }
 
         if (!_palette.IsOpen) return;
-        if (_palette.Point(cursor) is { } target) _preview.Show(target, _orb.Display, Gap(_orb.Display), _subject);
+        if (_palette.Point(cursor) is { } target) _preview.Show(target, _active.Display, Gap(_active.Display), _subject);
         else _preview.Dismiss();
 
         if (_dragged == 0) return;
-        if (_palette.IsNear(cursor, 28) || _orb.Hit(cursor, 1.8)) _leftAt = null;
+        if (_palette.IsNear(cursor, 28) || _active.Hit(cursor, 1.8)) _leftAt = null;
         else if (DateTime.UtcNow - (_leftAt ??= DateTime.UtcNow) > LeaveDelay) { _palette.Dismiss(); _preview.Dismiss(); }
     }
 
@@ -131,17 +165,19 @@ internal sealed class Controller : IDisposable
         bool down = Win32.IsDown(Win32.VK_LBUTTON) || Win32.IsDown(Win32.VK_RBUTTON);
         bool pressed = down && !_wasDown;
         _wasDown = down;
-        return pressed && !_palette.IsNear(cursor) && !_orb.Hit(cursor) && !(_assist?.Area.Contains(cursor) ?? false);
+        return pressed && !_palette.IsNear(cursor) && OrbAt(cursor) == null && !(_assist?.Area.Contains(cursor) ?? false);
     }
 
     // ---- Palette ----------------------------------------------------------------------------
 
-    void OpenPalette(nint hwnd, bool dragging)
+    void OpenPalette(OrbWindow orb, nint hwnd, bool dragging)
     {
         ReloadLayouts();
+        _preview.Dismiss(); // It may still be on another monitor.
+        _active = orb;
         _subject = hwnd;
         _leftAt = null;
-        _palette.Open(_orb, hwnd, _settings, CurrentSession(_orb.Display), dragging);
+        _palette.Open(orb, hwnd, _settings, CurrentSession(orb.Display), dragging);
         if (!dragging) WaitForClick();
     }
 
@@ -159,13 +195,15 @@ internal sealed class Controller : IDisposable
         if (_dragged == 0 && _palette.IsOpen && _palette.Point(Win32.Cursor()) is { } target) _ = PlaceAsync(target, _subject);
     }
 
-    void OnOrbClicked()
+    void OnOrbClicked(OrbWindow orb)
     {
-        if (_palette.IsOpen || _assist != null) { CloseAll(); return; }
+        bool open = _palette.IsOpen || _assist != null;
+        CloseAll();
+        if (open && orb == _active) return;
         if (_busy) return;
         nint front = Win32.GetForegroundWindow();
         if (!WindowCatalog.IsTileable(front)) front = WindowCatalog.List().FirstOrDefault(h => !Win32.IsIconic(h));
-        if (front == 0) _orb.Refuse(); else OpenPalette(front, dragging: false);
+        if (front == 0) orb.Refuse(); else OpenPalette(orb, front, dragging: false);
     }
 
     // ---- Placing windows --------------------------------------------------------------------
@@ -176,30 +214,33 @@ internal sealed class Controller : IDisposable
         _busy = true;
         try
         {
-            var display = _orb.Display;
+            var orb = _active;
+            var display = orb.Display;
             CloseAll();
             var session = CurrentSession(display);
             if (session == null || !SameLayout(session.Layout, target.Layout))
                 _sessions[display.Handle] = session = new(target.Layout, display.Handle);
 
             await Task.Delay(30); // Let Windows finish its own end-of-drag work, such as edge snapping.
-            if (!await FillAsync(session, target.Zone, hwnd, display)) return;
-            if (_settings.SuggestWindows) Suggest(session, display);
+            if (!await FillAsync(session, target.Zone, hwnd, orb)) return;
+            if (_settings.SuggestWindows) Suggest(session, orb);
         }
         finally { _busy = false; }
     }
 
-    async Task<bool> FillAsync(TileSession session, int zone, nint hwnd, Display display)
+    async Task<bool> FillAsync(TileSession session, int zone, nint hwnd, OrbWindow orb)
     {
-        if (!await WindowTiler.MoveAsync(hwnd, session.Layout.Zones[zone].Resolve(display.Work, Gap(display)))) { _orb.Refuse(); return false; }
+        var display = orb.Display;
+        if (!await WindowTiler.MoveAsync(hwnd, session.Layout.Zones[zone].Resolve(display.Work, Gap(display)))) { orb.Refuse(); return false; }
         session.Assign(zone, hwnd);
         Win32.SetForegroundWindow(hwnd);
-        _orb.Pulse();
+        orb.Pulse();
         return true;
     }
 
-    void Suggest(TileSession session, Display display)
+    void Suggest(TileSession session, OrbWindow orb)
     {
+        var display = orb.Display;
         int zone = session.FirstEmpty();
         if (zone < 0 || _dragged != 0) return;
         var windows = WindowCatalog.List().Except(session.Windows.Values).ToList();
@@ -212,7 +253,7 @@ internal sealed class Controller : IDisposable
             if (_busy) return;
             _busy = true;
             CloseAll();
-            try { if (await FillAsync(session, zone, hwnd, display)) Suggest(session, display); }
+            try { if (await FillAsync(session, zone, hwnd, orb)) Suggest(session, orb); }
             finally { _busy = false; }
         };
         _wasDown = true;
@@ -259,8 +300,8 @@ internal sealed class Controller : IDisposable
     {
         if (on == _escapeHeld) return;
         _escapeHeld = on;
-        if (on) Win32.RegisterHotKey(_orb.Handle, EscapeHotkey, 0, Win32.VK_ESCAPE);
-        else Win32.UnregisterHotKey(_orb.Handle, EscapeHotkey);
+        if (on) Win32.RegisterHotKey(_palette.Handle, EscapeHotkey, 0, Win32.VK_ESCAPE);
+        else Win32.UnregisterHotKey(_palette.Handle, EscapeHotkey);
     }
 
     nint OnMessage(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
@@ -271,13 +312,17 @@ internal sealed class Controller : IDisposable
 
     void HideForFullscreen()
     {
-        bool hide = WindowCatalog.IsFullscreen(Win32.GetForegroundWindow(), _orb.Display);
-        if (hide && _orb.IsVisible) { CloseAll(); _orb.Hide(); }
-        else if (!hide && !_orb.IsVisible) _orb.Show();
+        nint front = Win32.GetForegroundWindow();
+        foreach (var orb in _orbs)
+        {
+            bool hide = WindowCatalog.IsFullscreen(front, orb.Display);
+            if (hide && orb.IsVisible) { if (orb == _active) CloseAll(); orb.Hide(); }
+            else if (!hide && !orb.IsVisible) orb.Show();
+        }
     }
 
     void OnDisplaysChanged(object? sender, EventArgs e) =>
-        Application.Current.Dispatcher.BeginInvoke(() => { CloseAll(); _sessions.Clear(); _orb.Restore(); });
+        Application.Current.Dispatcher.BeginInvoke(() => { CloseAll(); _sessions.Clear(); SyncOrbs(); });
 
     public void Dispose()
     {

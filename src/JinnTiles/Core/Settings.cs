@@ -4,6 +4,9 @@ using Microsoft.Win32;
 
 namespace JinnTiles.Core;
 
+/// <summary>Icon centre as fractions of a work area.</summary>
+public sealed record IconSpot(double X, double Y);
+
 /// <summary>User preferences, kept as readable JSON so layouts can be edited by hand.</summary>
 public sealed class Settings
 {
@@ -18,9 +21,9 @@ public sealed class Settings
     public int Gap { get; set; } = 8;
     /// <summary>Offer open windows for the tiles that are still empty.</summary>
     public bool SuggestWindows { get; set; } = true;
-    /// <summary>Monitor holding the icon. Null means the primary monitor.</summary>
-    public string? IconMonitor { get; set; }
-    /// <summary>Icon centre as fractions of the work area. The default is centre right.</summary>
+    /// <summary>Where the icon was moved to on each monitor, by monitor name.</summary>
+    public Dictionary<string, IconSpot> Icons { get; set; } = [];
+    /// <summary>Icon centre on monitors not in <see cref="Icons"/>. The default is centre right.</summary>
     public double IconX { get; set; } = 1;
     public double IconY { get; set; } = 0.5;
     public List<Layout> Layouts { get; set; } = Layout.Presets();
@@ -43,9 +46,19 @@ public sealed class Settings
         s.Gap = Math.Clamp(s.Gap, 0, 64);
         s.IconX = Math.Clamp(s.IconX, 0, 1);
         s.IconY = Math.Clamp(s.IconY, 0, 1);
+        s.Icons = (s.Icons ?? []).Where(i => i.Value != null)
+            .ToDictionary(i => i.Key, i => new IconSpot(Math.Clamp(i.Value.X, 0, 1), Math.Clamp(i.Value.Y, 0, 1)));
         s.Layouts = (s.Layouts ?? []).Where(l => l is { IsValid: true }).Take(MaxLayouts).ToList();
         if (s.Layouts.Count == 0) s.Layouts = Layout.Presets();
         return s;
+    }
+
+    public IconSpot IconOn(string monitor) => Icons.GetValueOrDefault(monitor) ?? new(IconX, IconY);
+
+    public void ResetIcons()
+    {
+        Icons.Clear();
+        (IconX, IconY) = (1, .5);
     }
 
     public void Save()

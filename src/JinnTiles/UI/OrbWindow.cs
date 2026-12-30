@@ -8,7 +8,7 @@ using JinnTiles.Native;
 
 namespace JinnTiles.UI;
 
-/// <summary>The small floating icon. Drag it anywhere, click it, or drop a window on it.</summary>
+/// <summary>The small floating icon, one per monitor. Drag it around its monitor, click it, or drop a window on it.</summary>
 internal sealed class OrbWindow : FloatingWindow
 {
     const double Size = 120, Diameter = 48, Margin_ = 14, ReachDistance = 280;
@@ -32,7 +32,7 @@ internal sealed class OrbWindow : FloatingWindow
     public Display Display { get; private set; }
     public PxPoint Center => _center;
 
-    public OrbWindow(Settings settings)
+    public OrbWindow(Settings settings, Display display)
     {
         _settings = settings;
         Rectangle Tile(double w, double h, Brush fill, double x, double y, Vector direction, out (TranslateTransform, Vector) entry)
@@ -75,8 +75,8 @@ internal sealed class OrbWindow : FloatingWindow
         _orb.LostMouseCapture += (_, _) => { if (_moving) FinishMove(); _pressed = false; };
         _orb.MouseRightButtonUp += (_, _) => MenuRequested?.Invoke();
 
-        Display = null!;
-        Restore();
+        Display = display;
+        Restore(display);
     }
 
     public bool Hit(PxPoint p, double slack = 1.35) => Distance(p) <= Diameter / 2 * slack;
@@ -132,12 +132,11 @@ internal sealed class OrbWindow : FloatingWindow
         _shake.BeginAnimation(TranslateTransform.XProperty, shake);
     }
 
-    /// <summary>Puts the icon where the settings say, for example after the monitors change.</summary>
-    public void Restore()
+    /// <summary>Puts the icon where the settings say. The monitor's size, place or handle may have changed.</summary>
+    public void Restore(Display d)
     {
-        var all = Display.All();
-        var d = all.FirstOrDefault(m => m.Name == _settings.IconMonitor) ?? all.FirstOrDefault(m => m.IsPrimary) ?? Display.At(default);
-        MoveCenter(new((int)(d.Work.Left + d.Work.Width * _settings.IconX), (int)(d.Work.Top + d.Work.Height * _settings.IconY)), d);
+        var spot = _settings.IconOn(d.Name);
+        MoveCenter(new((int)(d.Work.Left + d.Work.Width * spot.X), (int)(d.Work.Top + d.Work.Height * spot.Y)), d);
     }
 
     void MoveCenter(PxPoint p, Display d)
@@ -170,7 +169,7 @@ internal sealed class OrbWindow : FloatingWindow
             MoveStarted?.Invoke();
             _scale.ScaleTo(1.12, 200, Motion.Spring);
         }
-        MoveCenter(new(_pressCenter.X + dx, _pressCenter.Y + dy), Display.At(c));
+        MoveCenter(new(_pressCenter.X + dx, _pressCenter.Y + dy), Display);
     }
 
     void Release()
@@ -185,9 +184,7 @@ internal sealed class OrbWindow : FloatingWindow
         _moving = false;
         _scale.ScaleTo(1, 320, Motion.Spring);
         var w = Display.Work;
-        _settings.IconMonitor = Display.Name;
-        _settings.IconX = (_center.X - w.Left) / (double)w.Width;
-        _settings.IconY = (_center.Y - w.Top) / (double)w.Height;
+        _settings.Icons[Display.Name] = new((_center.X - w.Left) / (double)w.Width, (_center.Y - w.Top) / (double)w.Height);
         _settings.Save();
     }
 }

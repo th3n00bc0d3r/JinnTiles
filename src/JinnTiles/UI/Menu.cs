@@ -38,7 +38,7 @@ internal sealed class Menu : IDisposable
             settings.Save();
             Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { Settings.FilePath }, UseShellExecute = true });
         });
-        Item("Move icon to centre right", () => ResetIcon?.Invoke());
+        Item("Move icons to centre right", () => ResetIcon?.Invoke());
         Item("Quit Jinn Tiles", () => Quit?.Invoke());
 
         _menu.Opening += (_, _) =>
