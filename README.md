@@ -7,10 +7,17 @@ Drag any window onto it, pick a tile, and the window glides into place.
 
 ## Download
 
-Get `JinnTiles.exe` from the [latest release](https://github.com/th3n00bc0d3r/JinnTiles/releases/latest)
-and run it. There is nothing to install. It needs 64-bit Windows 10 or 11.
+Get `JinnTiles-Setup.exe` from the [latest release](https://github.com/th3n00bc0d3r/JinnTiles/releases/latest)
+and run it. It installs for everyone on the PC, adds a Start menu entry and can be removed from Windows
+Settings. To update, run the newer setup. It needs 64-bit Windows 10 or 11.
 
-The exe is not code signed, so Windows SmartScreen may warn you the first time. If you trust it, choose
+Setup can also make Jinn Tiles **run as administrator**, without a prompt each time. Choose this if you
+want to tile windows that run as administrator, such as an admin terminal. It is off by default, because
+it gives the app more rights than it needs for ordinary windows.
+
+To use it without installing, get `JinnTiles.exe` from the same page instead.
+
+The files are not code signed, so Windows SmartScreen may warn you the first time. If you trust it, choose
 **More info**, then **Run anyway**, or build it yourself as described below.
 
 ## How it works
@@ -42,8 +49,15 @@ dotnet test
 dotnet publish src/JinnTiles -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish
 ```
 
-The last command makes the release exe, which includes .NET. Use `--self-contained false` and drop the
+The last command makes the portable exe, which includes .NET. Use `--self-contained false` and drop the
 two options after `PublishSingleFile` for a small exe that needs the .NET 10 Desktop Runtime.
+
+The installer is made with [Inno Setup 6](https://jrsoftware.org/isinfo.php), from a plain folder build:
+
+```
+dotnet publish src/JinnTiles -c Release -r win-x64 --self-contained true -p:DebugType=none -o publish/app
+ISCC installer/JinnTiles.iss
+```
 
 ## Your own layouts
 
@@ -59,7 +73,8 @@ Saved changes appear the next time the layout menu opens. Up to 8 layouts are sh
 
 ## Limits
 
-- Windows running as administrator can only be tiled if Jinn Tiles runs as administrator too.
+- Windows running as administrator can only be tiled if Jinn Tiles runs as administrator too. Setup has
+  an option for that.
 - Fixed-size windows are ignored, and some apps will not shrink below their own minimum size.
 - Apps that draw and drag their own window without telling Windows do not wake the icon. Click the
   icon to tile those.
@@ -73,6 +88,7 @@ Saved changes appear the next time the layout menu opens. Up to 8 layouts are sh
 | `Core/` | Layout maths, settings, finding and moving windows |
 | `UI/` | Icon, layout menu, preview, suggestions, tray menu |
 | `Native/` | Win32 and DWM calls, monitors |
+| `installer/` | Inno Setup script |
 
 ## License
 

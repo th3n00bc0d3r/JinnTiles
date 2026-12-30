@@ -11,7 +11,10 @@
     <ApplicationIcon>Assets\jinn-tiles.ico</ApplicationIcon>
     <Product>Jinn Tiles</Product>
     <AssemblyTitle>Jinn Tiles</AssemblyTitle>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- The app can run elevated, so do not load code named by the user's environment variables. -->
+    <StartupHookSupport>false</StartupHookSupport>
     <!-- DPI awareness lives in app.manifest because WPF, not WinForms, owns startup. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>

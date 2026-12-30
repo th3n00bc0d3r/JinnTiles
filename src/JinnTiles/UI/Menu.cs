@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using JinnTiles.Core;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
@@ -31,12 +32,12 @@ internal sealed class Menu : IDisposable
             [.. new[] { ("No gaps", 0), ("Small gaps", 8), ("Large gaps", 16) }.Select(g => (Item(g.Item1, () => { settings.Gap = g.Item2; settings.Save(); }), g.Item2))];
         _menu.Items.Add(new Forms.ToolStripSeparator());
         var suggest = Item("Suggest windows for empty tiles", () => { settings.SuggestWindows = !settings.SuggestWindows; settings.Save(); });
-        var startup = Item("Start with Windows", () => Settings.StartWithWindows = !Settings.StartWithWindows);
+        var startup = Item("Start with Windows", ToggleStartup);
         _menu.Items.Add(new Forms.ToolStripSeparator());
         Item("Edit layouts", () =>
         {
             settings.Save();
-            Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { Settings.FilePath }, UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "notepad.exe")) { ArgumentList = { Settings.FilePath } });
         });
         Item("Move icons to centre right", () => ResetIcon?.Invoke());
         Item("Quit Jinn Tiles", () => Quit?.Invoke());
@@ -45,8 +46,17 @@ internal sealed class Menu : IDisposable
         {
             foreach (var (item, gap) in gaps) item.Checked = settings.Gap == gap;
             suggest.Checked = settings.SuggestWindows;
-            startup.Checked = Settings.StartWithWindows;
+            startup.Checked = Startup.Enabled;
         };
+    }
+
+    static void ToggleStartup()
+    {
+        try { Startup.Enabled = !Startup.Enabled; }
+        catch (Exception e) when (Startup.IsTaskError(e))
+        {
+            Forms.MessageBox.Show("Changing this needs an administrator account.", "Jinn Tiles", Forms.MessageBoxButtons.OK, Forms.MessageBoxIcon.Information);
+        }
     }
 
     public void ShowAtCursor() => _menu.Show(Forms.Cursor.Position);

@@ -75,6 +75,15 @@ public class LayoutTests
         Assert.Equal(new IconSpot(1, .5), s.IconOn("A"));
     }
 
+    [Theory, InlineData(true), InlineData(false)]
+    public void Startup_task_is_read_back_only_by_the_copy_it_starts(bool atSignIn)
+    {
+        const string exe = @"C:\Program Files\Tom & Co\JinnTiles.exe";
+        string xml = Startup.TaskXml(exe, atSignIn);
+        Assert.Equal(atSignIn, Startup.ReadTaskXml(xml, exe.ToUpperInvariant()));
+        Assert.Null(Startup.ReadTaskXml(xml, @"C:\Downloads\JinnTiles.exe"));
+    }
+
     [Fact]
     public void Presets_return_when_no_layout_is_usable() =>
         Assert.Equal(Layout.Presets().Count, Settings.Parse("""{ "Layouts": [] }""").Layouts.Count);

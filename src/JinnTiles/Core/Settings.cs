@@ -1,6 +1,5 @@
 using System.IO;
 using System.Text.Json;
-using Microsoft.Win32;
 
 namespace JinnTiles.Core;
 
@@ -11,7 +10,6 @@ public sealed record IconSpot(double X, double Y);
 public sealed class Settings
 {
     public const int MaxLayouts = 8;
-    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "JinnTiles";
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
     public static string FilePath { get; } = Path.Combine(
@@ -69,16 +67,5 @@ public sealed class Settings
             File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Settings then last for this run only. */ }
-    }
-
-    public static bool StartWithWindows
-    {
-        get { using var k = Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue(RunName) != null; }
-        set
-        {
-            using var k = Registry.CurrentUser.CreateSubKey(RunKey);
-            if (value) k.SetValue(RunName, $"\"{Environment.ProcessPath}\"");
-            else k.DeleteValue(RunName, throwOnMissingValue: false);
-        }
     }
 }
